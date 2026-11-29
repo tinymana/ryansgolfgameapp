@@ -41,7 +41,8 @@ export const RANK3_NAMES: Record<Rank3, string> = {
 export const THREE_CARD_LIMITS = { anteMin: 10, anteMax: 500, pairPlusMin: 5, pairPlusMax: 250 };
 /** High Roller room. Same rules and payouts. */
 export const THREE_CARD_HIGH_LIMITS = { anteMin: 500, anteMax: 10_000, pairPlusMin: 500, pairPlusMax: 5_000 };
-export const threeCardLimits = (stakes: Stakes = 'floor') => (stakes === 'high' ? THREE_CARD_HIGH_LIMITS : THREE_CARD_LIMITS);
+export const THREE_CARD_WHALE_LIMITS = { anteMin: 250_000, anteMax: 2_500_000, pairPlusMin: 250_000, pairPlusMax: 1_000_000 };
+export const threeCardLimits = (stakes: Stakes = 'floor') => (stakes === 'whale' ? THREE_CARD_WHALE_LIMITS : stakes === 'high' ? THREE_CARD_HIGH_LIMITS : THREE_CARD_LIMITS);
 
 export const PAIR_PLUS: Partial<Record<Rank3, number>> = {
   [Rank3.StraightFlush]: 40,
@@ -173,5 +174,7 @@ export interface PendingThreeCard {
   dealer: Card[];
   /** Dealt at the High Roller table (absent on the main floor). */
   hi?: true;
+  /** Dealt at a Whale table. */
+  whale?: true;
   v: 1;
 }

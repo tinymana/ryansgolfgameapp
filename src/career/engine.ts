@@ -15,6 +15,7 @@ import {
 } from './config';
 import { buildPools, evolvePools, lpgaLadderPools, RIVAL, rivalTourFor } from './field';
 import { gearById, lifestyleById, snackById, snackWeekKey, SNACKS_PER_WEEK, STARTING_EQUIPMENT } from './shop';
+import { cleanCourse, DEFAULT_COURSE, MAX_HOLES, type ResortCourseSpec } from '../resort/courseBuilder';
 import { clampStat, playerRating, skillPointCost, trainingGain, travelDiscount, energyRegen } from './stats';
 import { storyById, STORIES, type Effects } from './stories';
 import { careerMoneyOf, ryanRank, seedCareerMoney } from './moneyList';
@@ -509,6 +510,68 @@ export function recordMuniRound(prev: CareerState, strokes: number[]): Outcome {
   if (newBest) c.flags[key] = total;
   return { career: c, money: [], message: newBest ? `Muni round: ${total}. A new muni best!` : `Muni round: ${total}.` };
 }
+
+// ───────────────────────── The resort (the $1B easter egg) ─────────────────────────
+
+/** The bank Ryan must have reached once (peak, never revoked) for the resort to appear. */
+export const RESORT_BANK = 1_000_000_000;
+export const DEFAULT_RESORT_NAME = "Ryan's Resort & Casino";
+
+/** The casino Ryan owns, by name, or null before the deed is signed. */
+export const resortName = (c: CareerState): string | null => (typeof c.flags.resortName === 'string' ? c.flags.resortName : null);
+
+/** The resort's nine as saved (cleaned, so a bad save can never break a round). */
+export function resortCourse(c: CareerState): ResortCourseSpec {
+  let raw: unknown = null;
+  try {
+    raw = typeof c.flags.resortCourse === 'string' ? JSON.parse(c.flags.resortCourse) : null;
+  } catch {
+    raw = null;
+  }
+  return cleanCourse(raw ?? DEFAULT_COURSE);
+}
+
+/** Sign the deed (or rename the place later). `peak` is the highest the bank has ever been. */
+export function openResort(prev: CareerState, peak: number, name: string): Outcome {
+  if (peak < RESORT_BANK) fail('Come back when the bank has hit a billion');
+  const clean = name.replace(/\s+/g, ' ').trim().slice(0, 32) || DEFAULT_RESORT_NAME;
+  const c = clone(prev);
+  const first = !resortName(c);
+  c.flags.resortName = clean;
+  if (first) {
+    c.flags.resortCourse = JSON.stringify(DEFAULT_COURSE);
+    inbox(c, `${clean} is open`, 'You own a casino. Behind it: nine holes of dirt that Baba says is a course if you squint. The Course Designer is yours.', 'good');
+  }
+  return { career: c, money: [], message: first ? `Welcome to ${clean}` : `Renamed to ${clean}` };
+}
+
+export function saveResortCourse(prev: CareerState, spec: unknown): Outcome {
+  if (!resortName(prev)) fail('You need to own the resort first');
+  const c = clone(prev);
+  const clean = cleanCourse(spec);
+  c.flags.resortCourse = JSON.stringify(clean);
+  return { career: c, money: [], message: `${clean.name} saved` };
+}
+
+export function recordResortRound(prev: CareerState, strokes: number[]): Outcome {
+  if (!resortName(prev)) fail('You need to own the resort first');
+  if (prev.active) fail('Finish your tournament first');
+  if (!strokes.length || strokes.length > MAX_HOLES || strokes.some((x) => !Number.isInteger(x) || x < 1 || x > 15)) fail('Invalid scorecard');
+  const c = clone(prev);
+  const total = strokes.reduce((a, b) => a + b, 0);
+  c.flags.resortRounds = Number(c.flags.resortRounds ?? 0) + 1;
+  // Bests are per layout: a new design starts a new record.
+  const key = `resortBest:${hashString(String(c.flags.resortCourse ?? ''))}`;
+  const best = Number(c.flags[key] ?? 0);
+  const newBest = !best || total < best;
+  if (newBest) c.flags[key] = total;
+  return { career: c, money: [], message: newBest ? `Your course, your record: ${total}.` : `Round on your course: ${total}.` };
+}
+
+export const resortBest = (c: CareerState): number | null => {
+  const v = Number(c.flags[`resortBest:${hashString(String(c.flags.resortCourse ?? ''))}`] ?? 0);
+  return v || null;
+};
 
 // ───────────────────────── Tournaments ─────────────────────────
 
@@ -1081,6 +1144,7 @@ export function pendingAchievements(c: CareerState, ctx: AchievementContext = {}
     new_home: (ctx.homeTier ?? 1) > 1,
     jackpot: c.flags.casinoJackpot === true,
     high_roller: Number(c.flags.casinoBiggestWin ?? 0) >= 10_000,
+    the_house: typeof c.flags.resortName === 'string',
   };
   return ACHIEVEMENTS.filter((a) => checks[a.id] && !have(a.id)).map((a) => a.id);
 }

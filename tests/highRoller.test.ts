@@ -55,3 +55,23 @@ describe('High Roller room (service)', () => {
     expect(await s.casino.finishThreeCard(p.roundId, true)).not.toBeNull();
   });
 });
+
+describe('Whale tables', () => {
+  it('open at $10M, run to $10M a hand, and the floor rules are unchanged', async () => {
+    const { stakesBlocker, WHALE_MIN_BANK, chipsFor } = await import('../src/casino/stakes');
+    const { bjLimits } = await import('../src/casino/blackjack');
+    expect(stakesBlocker('whale', WHALE_MIN_BANK - 1)).toMatch(/Whale/);
+    expect(stakesBlocker('whale', WHALE_MIN_BANK)).toBeNull();
+    expect(bjLimits('whale').max).toBe(10_000_000);
+    expect(chipsFor('whale')).toEqual([250_000, 1_000_000, 5_000_000]);
+    const { newCareer, RYAN } = await import('./helpers');
+    const { s } = await newCareer();
+    await s.casino.visit();
+    await s.economy.post({ ownerId: RYAN, amount: 5_000_000, type: 'job_wage', sourceId: 't', idempotencyKey: 'w1' });
+    expect(await s.casino.wager('blackjack', s.casino.newRoundId('blackjack'), 'main', 1_000_000, 'whale').catch((e) => e.message)).toMatch(/Whale/);
+    await s.economy.post({ ownerId: RYAN, amount: 20_000_000, type: 'job_wage', sourceId: 't', idempotencyKey: 'w2' });
+    const before = await s.economy.getBalance(RYAN);
+    expect(await s.casino.wager('blackjack', s.casino.newRoundId('blackjack'), 'main', 10_000_000, 'whale')).toBe(before - 10_000_000);
+    expect((await s.casino.playBaccarat({ player: 5_000_000 }, 'whale')).staked).toBe(5_000_000);
+  });
+});

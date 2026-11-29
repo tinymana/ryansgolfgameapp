@@ -19,7 +19,8 @@ export const CUT_FROM_END = 16;
 export const BACCARAT_LIMITS = { min: 10, max: 1000 };
 /** High Roller room. Same rules and payouts. */
 export const BACCARAT_HIGH_LIMITS = { min: 1_000, max: 50_000 };
-export const baccaratLimits = (stakes: Stakes = 'floor') => (stakes === 'high' ? BACCARAT_HIGH_LIMITS : BACCARAT_LIMITS);
+export const BACCARAT_WHALE_LIMITS = { min: 250_000, max: 10_000_000 };
+export const baccaratLimits = (stakes: Stakes = 'floor') => (stakes === 'whale' ? BACCARAT_WHALE_LIMITS : stakes === 'high' ? BACCARAT_HIGH_LIMITS : BACCARAT_LIMITS);
 export const HISTORY_SIZE = 20;
 
 export type BaccaratSpot = 'player' | 'banker' | 'tie';

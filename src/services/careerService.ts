@@ -180,7 +180,7 @@ export class CareerService {
    * the outcome, posts its money, saves the career and advances the clock.
    */
   private async mutate(
-    step: (c: CareerState, ctx: { balance: number; home: PropertyDefinition }) => Outcome,
+    step: (c: CareerState, ctx: { balance: number; home: PropertyDefinition; peak: number }) => Outcome,
     extra?: (o: Outcome) => Promise<void>,
   ): Promise<Outcome> {
     const outcome = await this.db.transaction('rw', [...this.economy.tables, this.db.careers, this.db.properties], async () => {
@@ -188,9 +188,10 @@ export class CareerService {
       const balance = await this.economy.getBalance(c.playerId);
       const prop = await this.db.properties.get(homePropertyId(c.playerId));
       const home = getPropertyDefinition(prop?.propertyDefinitionId ?? STARTER_PAD_ID);
+      const peak = Math.max(balance, (await this.db.milestones.get(c.playerId))?.peakBalance ?? 0);
       let o: Outcome;
       try {
-        o = engine.withAchievements(step(c, { balance, home }), { homeTier: home.tier });
+        o = engine.withAchievements(step(c, { balance, home, peak }), { homeTier: home.tier });
       } catch (e) {
         if (e instanceof CareerRuleError) throw new DomainError('CAREER_RULE', e.message);
         throw e;
@@ -249,6 +250,19 @@ export class CareerService {
 
   rytire() {
     return this.mutate((c) => engine.rytire(c));
+  }
+
+  /** The $1B easter egg: sign the deed (or rename the resort). */
+  openResort(name: string) {
+    return this.mutate((c, { peak }) => engine.openResort(c, peak, name));
+  }
+
+  saveResortCourse(spec: unknown) {
+    return this.mutate((c) => engine.saveResortCourse(c, spec));
+  }
+
+  recordResortRound(strokes: number[]) {
+    return this.mutate((c) => engine.recordResortRound(c, strokes));
   }
 
   recordMuniRound(strokes: number[]) {

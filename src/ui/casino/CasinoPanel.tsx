@@ -23,6 +23,7 @@ import { ShownBalance } from './ShownBalance';
 import { freezeBalance } from './balanceHold';
 import { chipsFor, FLOOR_CHIPS, type Stakes } from '../../casino/stakes';
 import { HighRollerRoom, HighRollerTab } from './HighRoller';
+import { ResortCard } from '../resort/Resort';
 import { BetChip, PlayingCard } from './TableBits';
 import { Baccarat, ThreeCard } from './WWTables';
 import { DialogueBox, MoniqueRest, MoniqueSprite, REACH_MS, useMonique } from './Monique';
@@ -120,15 +121,15 @@ function velvetLine(s: BJState): string {
 
 function Blackjack({ stakes = 'floor' }: { stakes?: Stakes }) {
   const { state, services, run } = useGame();
-  const high = stakes === 'high';
+  const high = stakes !== 'floor';
   const L = bjLimits(stakes);
-  /** Test ids stay unique when both tables are on the page. */
-  const tid = (s: string) => (high ? `hr-${s}` : s);
+  /** Test ids stay unique when several tables are on the page. */
+  const tid = (s: string) => (stakes === 'whale' ? `wh-${s}` : high ? `hr-${s}` : s);
   const [table, setTable] = useState<BJState>(() => newTable());
-  const [bet, setBet] = useState(high ? 1_000 : 25);
+  const [bet, setBet] = useState(stakes === 'whale' ? 1_000_000 : high ? 1_000 : 25);
   const [round, setRound] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<DealerLine | null>(high ? 'High limit. Same rules, heavier chips. I still deal, you still decide.' : 'Velvet Vega. I deal, you decide. Place a bet.');
+  const [line, setLine] = useState<DealerLine | null>(stakes === 'whale' ? "Whale table. I've dealt to oil men and one guy who owned a moon rock. Place a bet, big fish." : high ? 'High limit. Same rules, heavier chips. I still deal, you still decide.' : 'Velvet Vega. I deal, you decide. Place a bet.');
   const settled = useRef<string | null>(null);
   const felt = casinoArt('blackjack_table');
   const velvet = useDealerAnim();
@@ -211,7 +212,7 @@ function Blackjack({ stakes = 'floor' }: { stakes?: Stakes }) {
 
   return (
     <section className="hub-card casino-game bj-game">
-      <h2 className="hub-title">{high ? 'High Limit Blackjack' : 'Blackjack'} <span className="muted">Pays 3:2 · dealer stands on 17 · {formatMoney(L.min)}–{formatMoney(L.max)}</span></h2>
+      <h2 className="hub-title">{stakes === 'whale' ? '🐋 Whale Blackjack' : high ? 'High Limit Blackjack' : 'Blackjack'} <span className="muted">Pays 3:2 · dealer stands on 17 · {formatMoney(L.min)}–{formatMoney(L.max)}</span></h2>
       <div className="table-layout side">
       {scene ? (
         <CardTableScene scene={scene} game="blackjack" testId={tid('bj-felt')}>
@@ -1132,6 +1133,7 @@ export function CasinoPanel() {
       </section>
 
       <CasinoLobby onPlayHere={() => document.getElementById('casino-games')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+      <ResortCard />
 
       {!inside ? (
         <section className="hub-card casino-door">
@@ -1183,7 +1185,7 @@ export function CasinoPanel() {
           {game === 'machines' && <VideoMachine />}
           {game === 'wheel' && <SpinWheel />}
           {game === 'private' && <PrivateRooms at={at} />}
-          <HighRollerRoom active={game === 'high'} blackjack={<Blackjack stakes="high" />} />
+          <HighRollerRoom active={game === 'high'} blackjack={<Blackjack stakes="high" />} whaleBlackjack={<Blackjack stakes="whale" />} />
         </>
       )}
     </main>

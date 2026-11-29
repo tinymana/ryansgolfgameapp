@@ -2,6 +2,25 @@
  "_howto": "Newest first. Add an entry at the top each time you push an update; the website and the in-game 'What's new' both read this file. tag: new | improved | fixed.",
  "notes": [
   {
+   "version": "1.3.0",
+   "date": "2026-11-28",
+   "title": "The billion-dollar easter egg",
+   "items": [
+    {
+     "tag": "new",
+     "text": "Reach $1,000,000,000 and someone in a gold suit has a casino to sell you. Baba is not impressed. Sign the deed, name the place, and it's yours, along with nine holes of dirt and a confused goat out back."
+    },
+    {
+     "tag": "new",
+     "text": "Course Designer: build your own nine behind your casino. Set par, length, dogleg, fairway width, green size and slope, bunkers, water and trees for each hole, watch the live map, click the green to place the pin, then play it. Every hole you build is playable, and each layout keeps its own course record."
+    },
+    {
+     "tag": "new",
+     "text": "The Whale tables: once your bank holds $10M, a second velvet rope opens inside the High Roller room. Blackjack and baccarat from $250K to $10M a hand, Three Card Poker from $250K. Same rules, odds and payouts. In-game money only."
+    }
+   ]
+  },
+  {
    "version": "1.2.0",
    "date": "2026-11-28",
    "title": "Feel, fairness and the High Roller room",

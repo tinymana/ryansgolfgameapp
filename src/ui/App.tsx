@@ -20,6 +20,7 @@ import { CareerHub } from './career/CareerHub';
 import { SchedulePanel } from './career/SchedulePanel';
 import { ListingsPanel, MuniFundPanel, ShopPanel } from './career/ShopPanel';
 import { MUNI_EVENT, MuniRound } from './tournament/MuniRound';
+import { RESORT_EVENT, ResortScreen, type ResortMode } from './resort/Resort';
 import { PeoplePanel } from './career/PeoplePanel';
 import { StoryDialog } from './career/StoryDialog';
 import { EnterDialog } from './career/EnterDialog';
@@ -92,6 +93,12 @@ export function App() {
     const on = () => setMuni(true);
     window.addEventListener(MUNI_EVENT, on);
     return () => window.removeEventListener(MUNI_EVENT, on);
+  }, []);
+  const [resort, setResort] = useState<ResortMode | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setResort(((e as CustomEvent).detail as ResortMode) ?? 'play');
+    window.addEventListener(RESORT_EVENT, on);
+    return () => window.removeEventListener(RESORT_EVENT, on);
   }, []);
   const [legacySection, setLegacySection] = useState<LegacySection>('overview');
   // Rotating scenery for the game shell (one timer for page and header; not saved).
@@ -222,6 +229,8 @@ export function App() {
         <TournamentView onExit={() => { setInTournament(false); setTab('career'); }} />
       ) : muni ? (
         <MuniRound onExit={() => setMuni(false)} />
+      ) : resort ? (
+        <ResortScreen key={resort} mode={resort} onExit={() => setResort(null)} />
       ) : (
         <>
           <nav className="tabs" aria-label="Game screens">

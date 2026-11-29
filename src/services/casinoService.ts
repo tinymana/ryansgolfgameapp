@@ -5,7 +5,7 @@
  * A payout can never exceed what the round could legally return.
  */
 import { bjLimits } from '../casino/blackjack';
-import { highRollerBlocker, type Stakes } from '../casino/stakes';
+import { stakesBlocker, type Stakes } from '../casino/stakes';
 import {
   addBet, betBlocker as crapsBlocker, canTakeDown, costOf, CRAPS_LIMITS, MAX_ROLL_RETURN, onTable, readTable, resolveRoll, rollDice, takeDown,
   type BetOutcome as CrapsOutcome, type CrapsAction, type CrapsTable,
@@ -147,13 +147,13 @@ export class CasinoService {
   /** Puts chips on the table. `part` distinguishes several stakes in one round. */
   async wager(game: CasinoGame, roundId: string, part: string, amount: number, stakes: Stakes = 'floor'): Promise<number> {
     if (!Number.isInteger(amount) || amount <= 0) throw new DomainError('CAREER_RULE', 'Invalid bet');
-    if (stakes === 'high' && game !== 'blackjack') throw new DomainError('CAREER_RULE', 'No High Roller table for that game');
+    if (stakes !== 'floor' && game !== 'blackjack') throw new DomainError('CAREER_RULE', 'No High Roller table for that game');
     const max = game === 'blackjack' ? bjLimits(stakes).max * 2 : game === 'craps' ? CRAPS_LIMITS.max * 2 : game === 'roulette' ? ROULETTE_LIMITS.maxSpot : Math.max(...SLOT_BETS);
     if (amount > max) throw new DomainError('CAREER_RULE', 'Over the table limit');
     return this.db.transaction('rw', [...this.economy.tables, this.db.careers], async () => {
       const c = await this.open();
-      if (stakes === 'high' && part === 'main') {
-        const block = highRollerBlocker(await this.economy.getBalance(c.playerId));
+      if (stakes !== 'floor' && part === 'main') {
+        const block = stakesBlocker(stakes, await this.economy.getBalance(c.playerId));
         if (block) throw new DomainError('CAREER_RULE', block);
       }
       const { replayed } = await this.economy.post({ ownerId: c.playerId, amount: -amount, type: 'casino', sourceId: roundId, idempotencyKey: `casino:${roundId}:bet:${part}` });
@@ -261,7 +261,7 @@ export class CasinoService {
     const out = await this.db.transaction('rw', [...this.economy.tables, this.db.careers], async () => {
       const c = await this.open();
       const bank = await this.economy.getBalance(c.playerId);
-      const block = (stakes === 'high' ? highRollerBlocker(bank) : null) ?? baccaratBlocker(clean, bank, stakes);
+      const block = stakesBlocker(stakes, bank) ?? baccaratBlocker(clean, bank, stakes);
       if (block) throw new DomainError('CAREER_RULE', block);
       let shoe = baccaratShoe(c);
       const shuffled = needsShuffle(shoe);
@@ -299,10 +299,10 @@ export class CasinoService {
       const c = await this.open();
       if (pendingThreeCard(c)) throw new DomainError('CAREER_RULE', 'Finish the hand on the table first');
       const bank = await this.economy.getBalance(c.playerId);
-      const block = (stakes === 'high' ? highRollerBlocker(bank) : null) ?? threeCardBlocker(ante, pairPlus, bank, stakes);
+      const block = stakesBlocker(stakes, bank) ?? threeCardBlocker(ante, pairPlus, bank, stakes);
       if (block) throw new DomainError('CAREER_RULE', block);
       const deck = newDeck();
-      const pending: PendingThreeCard = { roundId: newId('casino_threecard'), ante, pairPlus, player: deck.slice(0, 3), dealer: deck.slice(3, 6), ...(stakes === 'high' ? { hi: true as const } : {}), v: 1 };
+      const pending: PendingThreeCard = { roundId: newId('casino_threecard'), ante, pairPlus, player: deck.slice(0, 3), dealer: deck.slice(3, 6), ...(stakes === 'high' ? { hi: true as const } : stakes === 'whale' ? { whale: true as const } : {}), v: 1 };
       await this.economy.post({ ownerId: c.playerId, amount: -ante, type: 'casino', sourceId: pending.roundId, idempotencyKey: `casino:${pending.roundId}:bet:ante` });
       if (pairPlus > 0) await this.economy.post({ ownerId: c.playerId, amount: -pairPlus, type: 'casino', sourceId: pending.roundId, idempotencyKey: `casino:${pending.roundId}:bet:pairplus` });
       const next = engine.recordCasino(c, ante + pairPlus, 0);

@@ -33,7 +33,7 @@ export function ChipButton({ value, on, onClick, disabled, label, testId, title 
     </>
   ) : (
     // Plain chips (no picture yet for $5K / $25K): a short face so it fits the chip.
-    value >= 1000 ? `${value / 1000}K` : value
+    value >= 1_000_000 ? `${value / 1_000_000}M` : value >= 1000 ? `${value / 1000}K` : value
   );
   return (
     <button

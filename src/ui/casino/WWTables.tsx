@@ -275,13 +275,13 @@ function dealOrder(r: BaccaratRound) {
 
 export function Baccarat({ stakes = 'floor' }: { stakes?: Stakes }) {
   const { state, services, run } = useGame();
-  const high = stakes === 'high';
+  const high = stakes !== 'floor';
   const BL = baccaratLimits(stakes);
   const chat = useDealerChat<WaifuEvent>('waifu', WAIFU_FACE, WAIFU_POSE);
   const scene = useCardScene('baccarat');
   // Layout fractions on this casino's scene (only read when there is a scene).
   const BAC_L = (scene?.layout ?? {}) as CardLayouts['baccarat'];
-  const [chip, setChip] = useState(high ? 1_000 : 25);
+  const [chip, setChip] = useState(stakes === 'whale' ? 1_000_000 : high ? 1_000 : 25);
   const [bets, setBets] = useState<BaccaratBets>({});
   const [last, setLast] = useState<BaccaratBets>({});
   const [round, setRound] = useState<BaccaratRound | null>(null);
@@ -365,7 +365,7 @@ export function Baccarat({ stakes = 'floor' }: { stakes?: Stakes }) {
   return (
     <section className="hub-card casino-game ww-game baccarat-game">
       <h2 className="hub-title">
-        {high ? 'High Limit Baccarat' : 'Baccarat'} <span className="muted">Punto Banco · 8 decks · {formatMoney(BL.min)}–{formatMoney(BL.max)} a spot</span>
+        {stakes === 'whale' ? '🐋 Whale Baccarat' : high ? 'High Limit Baccarat' : 'Baccarat'} <span className="muted">Punto Banco · 8 decks · {formatMoney(BL.min)}–{formatMoney(BL.max)} a spot</span>
       </h2>
       <div className="table-layout side">
       <Stage scene={scene} game="baccarat" who="waifu" pose={chat.pose} felt="baccarat_felt" shoe="shoe_red" testId="baccarat-table">
@@ -468,14 +468,14 @@ const TC_SPOTS = { ante: [112, 113, 87, 46], play: [226, 115, 85, 44], pairplus:
 
 export function ThreeCard({ stakes = 'floor' }: { stakes?: Stakes }) {
   const { state, services, run } = useGame();
-  const high = stakes === 'high';
+  const high = stakes !== 'floor';
   const TL = threeCardLimits(stakes);
   const chat = useDealerChat<WinstonEvent>('winston', WINSTON_FACE, WINSTON_POSE);
   const scene = useCardScene('three_card_poker');
   const TC_L = (scene?.layout ?? {}) as CardLayouts['three_card_poker'];
   const pending = pendingThreeCard(state.career);
-  const [chip, setChip] = useState(high ? 500 : 10);
-  const [ante, setAnte] = useState(high ? 500 : 10);
+  const [chip, setChip] = useState(stakes === 'whale' ? 250_000 : high ? 500 : 10);
+  const [ante, setAnte] = useState(stakes === 'whale' ? 250_000 : high ? 500 : 10);
   const [pairPlus, setPairPlus] = useState(0);
   const [done, setDone] = useState<{ pending: PendingThreeCard; result: ThreeCardResult; staked: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -565,7 +565,7 @@ export function ThreeCard({ stakes = 'floor' }: { stakes?: Stakes }) {
   return (
     <section className="hub-card casino-game ww-game threecard-game">
       <h2 className="hub-title">
-        {high ? 'High Limit Three Card Poker' : 'Three Card Poker'} <span className="muted">Ante {formatMoney(TL.anteMin)}–{formatMoney(TL.anteMax)} · Pair Plus {formatMoney(TL.pairPlusMin)}–{formatMoney(TL.pairPlusMax)}</span>
+        {stakes === 'whale' ? '🐋 Whale Three Card Poker' : high ? 'High Limit Three Card Poker' : 'Three Card Poker'} <span className="muted">Ante {formatMoney(TL.anteMin)}–{formatMoney(TL.anteMax)} · Pair Plus {formatMoney(TL.pairPlusMin)}–{formatMoney(TL.pairPlusMax)}</span>
       </h2>
       <div className="table-layout side">
       <Stage scene={scene} game="three_card_poker" who="winston" pose={chat.pose} felt="threecard_felt" shoe="shoe_blue" testId="threecard-table">

@@ -5,20 +5,21 @@
  * on every new bet; this screen only explains it). In-game money only.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { BJ_HIGH_LIMITS } from '../../casino/blackjack';
-import { BACCARAT_HIGH_LIMITS } from '../../casino/baccarat';
-import { HIGH_ROLLER_MIN_BANK } from '../../casino/stakes';
-import { THREE_CARD_HIGH_LIMITS } from '../../casino/threeCard';
+import { BJ_HIGH_LIMITS, BJ_WHALE_LIMITS } from '../../casino/blackjack';
+import { BACCARAT_HIGH_LIMITS, BACCARAT_WHALE_LIMITS } from '../../casino/baccarat';
+import { HIGH_ROLLER_MIN_BANK, WHALE_MIN_BANK } from '../../casino/stakes';
+import { THREE_CARD_HIGH_LIMITS, THREE_CARD_WHALE_LIMITS } from '../../casino/threeCard';
 import { useGame } from '../GameContext';
 import { formatMoney, shortMoney } from '../format';
 import { Baccarat, ThreeCard } from './WWTables';
 
 type HighTable = 'blackjack' | 'baccarat' | 'threecard';
 
-const TABLES: { id: HighTable; label: string; limits: string }[] = [
-  { id: 'blackjack', label: 'Blackjack', limits: `${shortMoney(BJ_HIGH_LIMITS.min)}–${shortMoney(BJ_HIGH_LIMITS.max)}` },
-  { id: 'baccarat', label: 'Baccarat', limits: `${shortMoney(BACCARAT_HIGH_LIMITS.min)}–${shortMoney(BACCARAT_HIGH_LIMITS.max)}` },
-  { id: 'threecard', label: 'Three Card', limits: `${shortMoney(THREE_CARD_HIGH_LIMITS.anteMin)}–${shortMoney(THREE_CARD_HIGH_LIMITS.anteMax)}` },
+const range = (a: number, b: number) => `${shortMoney(a)}–${shortMoney(b)}`;
+const TABLES: { id: HighTable; label: string; limits: string; whale: string }[] = [
+  { id: 'blackjack', label: 'Blackjack', limits: range(BJ_HIGH_LIMITS.min, BJ_HIGH_LIMITS.max), whale: range(BJ_WHALE_LIMITS.min, BJ_WHALE_LIMITS.max) },
+  { id: 'baccarat', label: 'Baccarat', limits: range(BACCARAT_HIGH_LIMITS.min, BACCARAT_HIGH_LIMITS.max), whale: range(BACCARAT_WHALE_LIMITS.min, BACCARAT_WHALE_LIMITS.max) },
+  { id: 'threecard', label: 'Three Card', limits: range(THREE_CARD_HIGH_LIMITS.anteMin, THREE_CARD_HIGH_LIMITS.anteMax), whale: range(THREE_CARD_WHALE_LIMITS.anteMin, THREE_CARD_WHALE_LIMITS.anteMax) },
 ];
 
 export const highRollerOpen = (balance: number) => balance >= HIGH_ROLLER_MIN_BANK;
@@ -40,11 +41,23 @@ export function HighRollerTab({ on, onClick }: { on: boolean; onClick: () => voi
   );
 }
 
-/** The room. `blackjack` is passed in so the floor's Blackjack component (kept mounted) is reused with high stakes. */
-export function HighRollerRoom({ active, blackjack }: { active: boolean; blackjack: ReactNode }) {
+/**
+ * The room. The Blackjack tables are passed in (the floor's component with high or whale
+ * stakes) and stay mounted so a hand survives switching. The Whale tables ($250K to $10M)
+ * only appear while the bank holds WHALE_MIN_BANK: no hint before then.
+ */
+export function HighRollerRoom({ active, blackjack, whaleBlackjack }: { active: boolean; blackjack: ReactNode; whaleBlackjack: ReactNode }) {
   const { state } = useGame();
   const open = highRollerOpen(state.balance);
+  const whaleOpen = state.balance >= WHALE_MIN_BANK;
   const [table, setTable] = useState<HighTable>('blackjack');
+  const [whale, setWhale] = useState(false);
+  // A whale seat stays until the hand on it is done; it only goes when the bank drops and Ryan switches back.
+  const [whaleSeen, setWhaleSeen] = useState(whaleOpen);
+  useEffect(() => {
+    if (whaleOpen) setWhaleSeen(true);
+  }, [whaleOpen]);
+  const stakes = whale ? 'whale' : 'high';
   // Once seated this visit, a hand in progress stays on screen even if the bank dips under the line.
   const [seated, setSeated] = useState(open);
   useEffect(() => {
@@ -65,22 +78,34 @@ export function HighRollerRoom({ active, blackjack }: { active: boolean; blackja
     <div className="hr-room" hidden={!active} data-testid="hr-room">
       <section className="hub-card hr-head">
         <div>
-          <h2 className="hub-title">💎 High Roller Room</h2>
-          <p className="muted">Same games, same odds, same payouts. Bigger chips: $500, $1K, $5K and $25K. In-game money only.</p>
+          <h2 className="hub-title">{whale ? '🐋 The Whale Tables' : '💎 High Roller Room'}</h2>
+          <p className="muted">
+            {whale
+              ? 'Behind the second velvet rope. Same games, same odds, same payouts. Chips: $250K, $1M and $5M. In-game money only.'
+              : 'Same games, same odds, same payouts. Bigger chips: $500, $1K, $5K and $25K. In-game money only.'}
+          </p>
+          {whaleSeen && (
+            <div className="btn-row hr-stakes" role="group" aria-label="Room">
+              <button className={`btn small ${!whale ? 'primary' : 'ghost'}`} onClick={() => setWhale(false)} data-testid="hr-stakes-high">💎 High Roller</button>
+              <button className={`btn small ${whale ? 'primary' : 'ghost'}`} onClick={() => setWhale(true)} data-testid="hr-stakes-whale">🐋 Whale</button>
+            </div>
+          )}
+          {whale && !whaleOpen && <p className="warn-text" data-testid="wh-under">Your bank is under {formatMoney(WHALE_MIN_BANK)}: finish what&rsquo;s on the table, but no new whale bets.</p>}
           {!open && <p className="warn-text" data-testid="hr-under">Your bank is under {formatMoney(HIGH_ROLLER_MIN_BANK)}: finish what&rsquo;s on the table, but no new bets in here.</p>}
         </div>
         <nav className="subtabs hr-tables" aria-label="High Roller tables">
           {TABLES.map((t) => (
             <button key={t.id} className={table === t.id ? 'on' : ''} onClick={() => setTable(t.id)} data-testid={`hr-${t.id}`}>
-              {t.label} <small>{t.limits}</small>
+              {t.label} <small>{whale ? t.whale : t.limits}</small>
             </button>
           ))}
         </nav>
       </section>
       {/* Blackjack stays mounted so a hand survives switching tables; the others save their own state. */}
-      <div hidden={table !== 'blackjack'}>{blackjack}</div>
-      {active && table === 'baccarat' && <Baccarat stakes="high" />}
-      {active && table === 'threecard' && <ThreeCard stakes="high" />}
+      <div hidden={table !== 'blackjack' || whale}>{blackjack}</div>
+      {whaleSeen && <div hidden={table !== 'blackjack' || !whale}>{whaleBlackjack}</div>}
+      {active && table === 'baccarat' && <Baccarat key={stakes} stakes={stakes} />}
+      {active && table === 'threecard' && <ThreeCard key={stakes} stakes={stakes} />}
     </div>
   );
 }

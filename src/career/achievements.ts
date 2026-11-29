@@ -26,6 +26,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'new_home', name: 'Moving Up', description: 'Buy a new home.' },
   { id: 'jackpot', name: 'Jackpot!', description: 'Hit three trophies on the Fairway Fortune slots.' },
   { id: 'high_roller', name: 'High Roller', description: 'Win $10,000 or more on a single casino bet.' },
+  { id: 'the_house', name: 'The House Always Wins', description: 'Reach a billion dollars and open a casino of your own.' },
 ];
 
 export const achievementById = (id: string) => ACHIEVEMENTS.find((a) => a.id === id);
