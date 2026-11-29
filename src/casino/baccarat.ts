@@ -7,6 +7,7 @@
  * Player and Banker bets push on a tie. Each hand is independent: the history
  * board is a record, not a prediction.
  */
+import type { Stakes } from './stakes';
 import type { Card } from './blackjack';
 import { cryptoInt, type RandomInt } from './random';
 
@@ -16,6 +17,9 @@ export const SHOE_SIZE = BACCARAT_DECKS * 52;
 export const CUT_FROM_END = 16;
 /** Proposed table limits (per betting spot), pending approval. */
 export const BACCARAT_LIMITS = { min: 10, max: 1000 };
+/** High Roller room. Same rules and payouts. */
+export const BACCARAT_HIGH_LIMITS = { min: 1_000, max: 50_000 };
+export const baccaratLimits = (stakes: Stakes = 'floor') => (stakes === 'high' ? BACCARAT_HIGH_LIMITS : BACCARAT_LIMITS);
 export const HISTORY_SIZE = 20;
 
 export type BaccaratSpot = 'player' | 'banker' | 'tie';
@@ -107,14 +111,15 @@ export function totalReturn(bets: BaccaratBets, outcome: Outcome): number {
 export const totalStaked = (bets: BaccaratBets) => (bets.player ?? 0) + (bets.banker ?? 0) + (bets.tie ?? 0);
 
 /** Why these bets can't go down, if they can't. */
-export function betBlocker(bets: BaccaratBets, balance: number): string | null {
+export function betBlocker(bets: BaccaratBets, balance: number, stakes: Stakes = 'floor'): string | null {
+  const L = baccaratLimits(stakes);
   const spots = (['player', 'banker', 'tie'] as const).filter((s) => (bets[s] ?? 0) > 0);
   if (!spots.length) return 'Place a bet on Player, Banker or Tie';
   for (const s of spots) {
     const v = bets[s]!;
     if (!Number.isInteger(v)) return 'Invalid bet';
-    if (v < BACCARAT_LIMITS.min) return `Minimum bet is $${BACCARAT_LIMITS.min}`;
-    if (v > BACCARAT_LIMITS.max) return `Table limit is $${BACCARAT_LIMITS.max} a spot`;
+    if (v < L.min) return `Minimum bet is $${L.min.toLocaleString('en-US')}`;
+    if (v > L.max) return `Table limit is $${L.max.toLocaleString('en-US')} a spot`;
   }
   if (totalStaked(bets) > balance) return 'That wager exceeds your balance';
   return null;

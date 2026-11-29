@@ -9,10 +9,10 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BACCARAT_LIMITS, beadRoad, betBlocker as baccaratBlocker, CUT_FROM_END, totalStaked,
+  baccaratLimits, beadRoad, betBlocker as baccaratBlocker, CUT_FROM_END, totalStaked,
   type BaccaratBets, type BaccaratSpot,
 } from '../../casino/baccarat';
-import { RANK3_NAMES, THREE_CARD_LIMITS, betBlocker as threeCardBlocker, type ThreeCardResult, type PendingThreeCard } from '../../casino/threeCard';
+import { RANK3_NAMES, threeCardLimits, betBlocker as threeCardBlocker, type ThreeCardResult, type PendingThreeCard } from '../../casino/threeCard';
 import {
   pickLine, WAIFU_FACE, WAIFU_POSE, WINSTON_FACE, WINSTON_POSE,
   type ChatLevel, type WaifuEvent, type WinstonEvent, type WWDealer, type WWEvent, type WWLine,
@@ -26,6 +26,7 @@ import { celebrateWin } from './BigWin';
 import { BetChip, PlayingCard } from './TableBits';
 import meta from '../../assets/casino/ww/ww_meta.json';
 import { TipTray, type TipReaction } from './Tipping';
+import { chipsFor, FLOOR_CHIPS, type Stakes } from '../../casino/stakes';
 import { ChipButton } from './Chips';
 import { DealerDialoguePanel, SHOW_TABLE_DEALER_SPRITES } from './DealerPanel';
 import { ServerPanel, signalRoundComplete } from './ServerPanel';
@@ -42,7 +43,7 @@ const META = meta as unknown as Record<string, Size> & {
   winston_faces: { cell: Size; faces: string[] };
 };
 
-const CHIPS = [5, 10, 25, 100, 500];
+const CHIPS = FLOOR_CHIPS;
 export const WW_NAMES: Record<WWDealer, string> = { waifu: 'Waifu', winston: 'Winston' };
 
 // ───────────────────────── Shared stage ─────────────────────────
@@ -240,11 +241,11 @@ function WWDialogue({ who, chat }: { who: WWDealer; chat: Chat<WWEvent> }) {
   );
 }
 
-function ChipPicker({ chip, setChip, note }: { chip: number; setChip: (c: number) => void; note: ReactNode }) {
+function ChipPicker({ chip, setChip, note, chips = CHIPS }: { chip: number; setChip: (c: number) => void; note: ReactNode; chips?: readonly number[] }) {
   return (
     <div className="chip-rack">
-      {CHIPS.map((c) => (
-        <ChipButton key={c} value={c} on={chip === c} onClick={() => setChip(c)} label={`$${c} chip`} />
+      {chips.map((c) => (
+        <ChipButton key={c} value={c} on={chip === c} onClick={() => setChip(c)} label={`$${c.toLocaleString('en-US')} chip`} />
       ))}
       <span className="chip-total">{note}</span>
     </div>
@@ -272,13 +273,15 @@ function dealOrder(r: BaccaratRound) {
   return { p, b, cards: r.hand.player.length + r.hand.banker.length };
 }
 
-export function Baccarat() {
+export function Baccarat({ stakes = 'floor' }: { stakes?: Stakes }) {
   const { state, services, run } = useGame();
+  const high = stakes === 'high';
+  const BL = baccaratLimits(stakes);
   const chat = useDealerChat<WaifuEvent>('waifu', WAIFU_FACE, WAIFU_POSE);
   const scene = useCardScene('baccarat');
   // Layout fractions on this casino's scene (only read when there is a scene).
   const BAC_L = (scene?.layout ?? {}) as CardLayouts['baccarat'];
-  const [chip, setChip] = useState(25);
+  const [chip, setChip] = useState(high ? 1_000 : 25);
   const [bets, setBets] = useState<BaccaratBets>({});
   const [last, setLast] = useState<BaccaratBets>({});
   const [round, setRound] = useState<BaccaratRound | null>(null);
@@ -289,7 +292,7 @@ export function Baccarat() {
   const history = baccaratHistory(state.career);
   const shoe = baccaratShoe(state.career);
   const staked = totalStaked(bets);
-  const block = baccaratBlocker(bets, state.balance);
+  const block = baccaratBlocker(bets, state.balance, stakes);
 
   useEffect(() => {
     chat.say(firstVisit('waifu') ? 'welcome' : 'return_visit');
@@ -301,7 +304,7 @@ export function Baccarat() {
 
   const add = (spot: BaccaratSpot) => {
     if (busy || !revealed) return;
-    const next = Math.min(BACCARAT_LIMITS.max, (bets[spot] ?? 0) + chip);
+    const next = Math.min(BL.max, (bets[spot] ?? 0) + chip);
     if (staked - (bets[spot] ?? 0) + next > state.balance) return chat.say('insufficient_funds');
     if (staked === 0) chat.say('bet');
     sound.play('ui_click', { volume: 0.5 });
@@ -309,7 +312,7 @@ export function Baccarat() {
   };
 
   const deal = async (b: BaccaratBets) => {
-    const why = baccaratBlocker(b, state.balance);
+    const why = baccaratBlocker(b, state.balance, stakes);
     if (why) {
       if (/balance/.test(why)) chat.say('insufficient_funds');
       return;
@@ -319,7 +322,7 @@ export function Baccarat() {
     chat.say('deal');
     chat.setPose('deal', 60_000);
     sound.play('ui_confirm');
-    const r = await run(() => services.casino.playBaccarat(b));
+    const r = await run(() => services.casino.playBaccarat(b, stakes));
     if (!r) {
       chat.setPose('idle');
       return setBusy(false);
@@ -362,7 +365,7 @@ export function Baccarat() {
   return (
     <section className="hub-card casino-game ww-game baccarat-game">
       <h2 className="hub-title">
-        Baccarat <span className="muted">Punto Banco · 8 decks · ${BACCARAT_LIMITS.min}–${BACCARAT_LIMITS.max} a spot (proposed)</span>
+        {high ? 'High Limit Baccarat' : 'Baccarat'} <span className="muted">Punto Banco · 8 decks · {formatMoney(BL.min)}–{formatMoney(BL.max)} a spot</span>
       </h2>
       <div className="table-layout side">
       <Stage scene={scene} game="baccarat" who="waifu" pose={chat.pose} felt="baccarat_felt" shoe="shoe_red" testId="baccarat-table">
@@ -416,7 +419,7 @@ export function Baccarat() {
       </div>
       </div>
       {notice && <p className="ww-notice" data-testid="bac-notice">{notice}</p>}
-      <ChipPicker chip={chip} setChip={setChip} note={<>Tap Player, Banker or Tie to place <b>{formatMoney(chip)}</b> · on the table <b>{formatMoney(staked)}</b></>} />
+      <ChipPicker chip={chip} setChip={setChip} chips={chipsFor(stakes)} note={<>Tap Player, Banker or Tie to place <b>{formatMoney(chip)}</b> · on the table <b>{formatMoney(staked)}</b></>} />
       <div className="btn-row casino-actions">
         <button className="btn ghost" onClick={() => setBets({})} disabled={busy || staked === 0}>Clear</button>
         <button className="btn ghost" onClick={() => deal(last)} disabled={busy || staked > 0 || totalStaked(last) === 0} data-testid="bac-rebet">
@@ -463,20 +466,22 @@ const TC_FELT = META.threecard_felt;
 const TC_BOXES: [number, number, number, number][] = [[171, 64, 57, 34], [245, 64, 50, 34], [313, 63, 57, 35]];
 const TC_SPOTS = { ante: [112, 113, 87, 46], play: [226, 115, 85, 44], pairplus: [339, 113, 86, 46] } as const;
 
-export function ThreeCard() {
+export function ThreeCard({ stakes = 'floor' }: { stakes?: Stakes }) {
   const { state, services, run } = useGame();
+  const high = stakes === 'high';
+  const TL = threeCardLimits(stakes);
   const chat = useDealerChat<WinstonEvent>('winston', WINSTON_FACE, WINSTON_POSE);
   const scene = useCardScene('three_card_poker');
   const TC_L = (scene?.layout ?? {}) as CardLayouts['three_card_poker'];
   const pending = pendingThreeCard(state.career);
-  const [chip, setChip] = useState(10);
-  const [ante, setAnte] = useState(10);
+  const [chip, setChip] = useState(high ? 500 : 10);
+  const [ante, setAnte] = useState(high ? 500 : 10);
   const [pairPlus, setPairPlus] = useState(0);
   const [done, setDone] = useState<{ pending: PendingThreeCard; result: ThreeCardResult; staked: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const timers = useRef<number[]>([]);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
-  const block = threeCardBlocker(ante, pairPlus, state.balance);
+  const block = threeCardBlocker(ante, pairPlus, state.balance, stakes);
   // The bets on the table are the hand's own (also after a reload); the next deal repeats them.
   useEffect(() => {
     if (!pending) return;
@@ -494,7 +499,7 @@ export function ThreeCard() {
   const addTo = (spot: 'ante' | 'pairplus') => {
     if (pending || busy) return;
     setDone(null);
-    const L = THREE_CARD_LIMITS;
+    const L = TL;
     if (spot === 'ante') setAnte((a) => Math.min(L.anteMax, a + chip));
     else setPairPlus((p) => Math.min(L.pairPlusMax, p + chip));
     sound.play('ui_click', { volume: 0.5 });
@@ -509,7 +514,7 @@ export function ThreeCard() {
     setDone(null);
     chat.say('bet');
     sound.play('ui_confirm');
-    const p = await run(() => services.casino.startThreeCard(ante, pairPlus));
+    const p = await run(() => services.casino.startThreeCard(ante, pairPlus, stakes));
     if (!p) return setBusy(false);
     chat.setPose('idle');
     // Cards out first; Winston asks for the decision once they're down.
@@ -560,7 +565,7 @@ export function ThreeCard() {
   return (
     <section className="hub-card casino-game ww-game threecard-game">
       <h2 className="hub-title">
-        Three Card Poker <span className="muted">Ante ${THREE_CARD_LIMITS.anteMin}–${THREE_CARD_LIMITS.anteMax} · Pair Plus ${THREE_CARD_LIMITS.pairPlusMin}–${THREE_CARD_LIMITS.pairPlusMax} (proposed)</span>
+        {high ? 'High Limit Three Card Poker' : 'Three Card Poker'} <span className="muted">Ante {formatMoney(TL.anteMin)}–{formatMoney(TL.anteMax)} · Pair Plus {formatMoney(TL.pairPlusMin)}–{formatMoney(TL.pairPlusMax)}</span>
       </h2>
       <div className="table-layout side">
       <Stage scene={scene} game="three_card_poker" who="winston" pose={chat.pose} felt="threecard_felt" shoe="shoe_blue" testId="threecard-table">
@@ -652,7 +657,7 @@ export function ThreeCard() {
         </div>
       ) : (
         <>
-          <ChipPicker chip={chip} setChip={setChip} note={<>Tap Ante or Pair Plus to add <b>{formatMoney(chip)}</b> · right-click to clear a spot</>} />
+          <ChipPicker chip={chip} setChip={setChip} chips={chipsFor(stakes)} note={<>Tap Ante or Pair Plus to add <b>{formatMoney(chip)}</b> · right-click to clear a spot</>} />
           <div className="btn-row casino-actions">
             <button className="btn ghost" onClick={() => { setAnte(0); setPairPlus(0); setDone(null); }} disabled={busy || ante + pairPlus === 0}>Clear</button>
             <button className="btn primary" onClick={deal} disabled={busy || !!block} data-testid="tc-deal">

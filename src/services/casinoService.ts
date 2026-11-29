@@ -4,7 +4,8 @@
  * winnings are credited when a round settles. Both use idempotency keys.
  * A payout can never exceed what the round could legally return.
  */
-import { BJ_LIMITS } from '../casino/blackjack';
+import { bjLimits } from '../casino/blackjack';
+import { highRollerBlocker, type Stakes } from '../casino/stakes';
 import {
   addBet, betBlocker as crapsBlocker, canTakeDown, costOf, CRAPS_LIMITS, MAX_ROLL_RETURN, onTable, readTable, resolveRoll, rollDice, takeDown,
   type BetOutcome as CrapsOutcome, type CrapsAction, type CrapsTable,
@@ -144,12 +145,17 @@ export class CasinoService {
   }
 
   /** Puts chips on the table. `part` distinguishes several stakes in one round. */
-  async wager(game: CasinoGame, roundId: string, part: string, amount: number): Promise<number> {
+  async wager(game: CasinoGame, roundId: string, part: string, amount: number, stakes: Stakes = 'floor'): Promise<number> {
     if (!Number.isInteger(amount) || amount <= 0) throw new DomainError('CAREER_RULE', 'Invalid bet');
-    const max = game === 'blackjack' ? BJ_LIMITS.max * 2 : game === 'craps' ? CRAPS_LIMITS.max * 2 : game === 'roulette' ? ROULETTE_LIMITS.maxSpot : Math.max(...SLOT_BETS);
+    if (stakes === 'high' && game !== 'blackjack') throw new DomainError('CAREER_RULE', 'No High Roller table for that game');
+    const max = game === 'blackjack' ? bjLimits(stakes).max * 2 : game === 'craps' ? CRAPS_LIMITS.max * 2 : game === 'roulette' ? ROULETTE_LIMITS.maxSpot : Math.max(...SLOT_BETS);
     if (amount > max) throw new DomainError('CAREER_RULE', 'Over the table limit');
     return this.db.transaction('rw', [...this.economy.tables, this.db.careers], async () => {
       const c = await this.open();
+      if (stakes === 'high' && part === 'main') {
+        const block = highRollerBlocker(await this.economy.getBalance(c.playerId));
+        if (block) throw new DomainError('CAREER_RULE', block);
+      }
       const { replayed } = await this.economy.post({ ownerId: c.playerId, amount: -amount, type: 'casino', sourceId: roundId, idempotencyKey: `casino:${roundId}:bet:${part}` });
       if (!replayed) await this.db.careers.put(engine.recordCasino(c, amount, 0));
       return this.economy.getBalance(c.playerId);
@@ -248,13 +254,14 @@ export class CasinoService {
    * second tab can never take or pay a hand twice. The shoe is saved on the career (the cut
    * card ends it; the next hand shuffles a fresh 8-deck shoe).
    */
-  async playBaccarat(bets: BaccaratBets): Promise<BaccaratRound> {
+  async playBaccarat(bets: BaccaratBets, stakes: Stakes = 'floor'): Promise<BaccaratRound> {
     const clean: BaccaratBets = {};
     for (const k of ['player', 'banker', 'tie'] as const) if ((bets[k] ?? 0) > 0) clean[k] = bets[k];
     const unlocked: string[] = [];
     const out = await this.db.transaction('rw', [...this.economy.tables, this.db.careers], async () => {
       const c = await this.open();
-      const block = baccaratBlocker(clean, await this.economy.getBalance(c.playerId));
+      const bank = await this.economy.getBalance(c.playerId);
+      const block = (stakes === 'high' ? highRollerBlocker(bank) : null) ?? baccaratBlocker(clean, bank, stakes);
       if (block) throw new DomainError('CAREER_RULE', block);
       let shoe = baccaratShoe(c);
       const shuffled = needsShuffle(shoe);
@@ -287,14 +294,15 @@ export class CasinoService {
    * freshly shuffled deck. The hand is saved on the career, so a reload comes back to the same
    * cards waiting for Play or Fold. The bank must cover the Play bet too.
    */
-  async startThreeCard(ante: number, pairPlus: number): Promise<PendingThreeCard> {
+  async startThreeCard(ante: number, pairPlus: number, stakes: Stakes = 'floor'): Promise<PendingThreeCard> {
     return this.db.transaction('rw', [...this.economy.tables, this.db.careers], async () => {
       const c = await this.open();
       if (pendingThreeCard(c)) throw new DomainError('CAREER_RULE', 'Finish the hand on the table first');
-      const block = threeCardBlocker(ante, pairPlus, await this.economy.getBalance(c.playerId));
+      const bank = await this.economy.getBalance(c.playerId);
+      const block = (stakes === 'high' ? highRollerBlocker(bank) : null) ?? threeCardBlocker(ante, pairPlus, bank, stakes);
       if (block) throw new DomainError('CAREER_RULE', block);
       const deck = newDeck();
-      const pending: PendingThreeCard = { roundId: newId('casino_threecard'), ante, pairPlus, player: deck.slice(0, 3), dealer: deck.slice(3, 6), v: 1 };
+      const pending: PendingThreeCard = { roundId: newId('casino_threecard'), ante, pairPlus, player: deck.slice(0, 3), dealer: deck.slice(3, 6), ...(stakes === 'high' ? { hi: true as const } : {}), v: 1 };
       await this.economy.post({ ownerId: c.playerId, amount: -ante, type: 'casino', sourceId: pending.roundId, idempotencyKey: `casino:${pending.roundId}:bet:ante` });
       if (pairPlus > 0) await this.economy.post({ ownerId: c.playerId, amount: -pairPlus, type: 'casino', sourceId: pending.roundId, idempotencyKey: `casino:${pending.roundId}:bet:pairplus` });
       const next = engine.recordCasino(c, ante + pairPlus, 0);

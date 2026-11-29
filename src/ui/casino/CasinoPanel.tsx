@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  BJ_LIMITS, canDouble, canSplit, deal, double, handValue, hit, newTable, split, stand, totalPayout,
+  bjLimits, canDouble, canSplit, deal, double, handValue, hit, newTable, split, stand, totalPayout,
   type BJState,
 } from '../../casino/blackjack';
 import { amountOn, betBlocker, canTakeDown, CRAPS_LIMITS, HARD_PAYS, onTable, POINTS, PROPS, type HardNo, type PropKey, type BetOutcome as CrapsOutcome, type CrapsAction, type CrapsTable, type PointNo } from '../../casino/craps';
@@ -21,6 +21,8 @@ import { VideoMachine } from './Machines';
 import { SpinWheel } from './SpinWheel';
 import { ShownBalance } from './ShownBalance';
 import { freezeBalance } from './balanceHold';
+import { chipsFor, FLOOR_CHIPS, type Stakes } from '../../casino/stakes';
+import { HighRollerRoom, HighRollerTab } from './HighRoller';
 import { BetChip, PlayingCard } from './TableBits';
 import { Baccarat, ThreeCard } from './WWTables';
 import { DialogueBox, MoniqueRest, MoniqueSprite, REACH_MS, useMonique } from './Monique';
@@ -60,9 +62,9 @@ import { appearanceOf } from '../../story/appearance';
  * the existing games.
  */
 
-type Game = CasinoGameId | 'private';
+type Game = CasinoGameId | 'private' | 'high';
 
-const CHIPS = [5, 10, 25, 100, 500];
+const CHIPS = FLOOR_CHIPS;
 /** Wide scenes (craps, roulette) also put the dealer beside the table on wide screens (tested: fits one screen). */
 const WIDE_SIDE = true;
 
@@ -80,11 +82,11 @@ function useNarrow(px: number): boolean {
   return narrow;
 }
 
-function ChipRack({ value, onAdd, onClear, min, disabled }: { value: number; onAdd: (n: number) => void; onClear: () => void; min: number; disabled?: boolean }) {
+function ChipRack({ value, onAdd, onClear, min, disabled, chips = CHIPS }: { value: number; onAdd: (n: number) => void; onClear: () => void; min: number; disabled?: boolean; chips?: readonly number[] }) {
   return (
     <div className="chip-rack">
-      {CHIPS.filter((c) => c >= Math.min(min, 5)).map((c) => (
-        <ChipButton key={c} value={c} onClick={() => onAdd(c)} disabled={disabled} label={`Add $${c}`} />
+      {chips.filter((c) => c >= Math.min(min, chips[0])).map((c) => (
+        <ChipButton key={c} value={c} onClick={() => onAdd(c)} disabled={disabled} label={`Add $${c.toLocaleString('en-US')}`} />
       ))}
       <span className="chip-total">Bet <b>{formatMoney(value)}</b></span>
       <button className="btn ghost small" onClick={onClear} disabled={disabled || value === 0}>Clear</button>
@@ -116,13 +118,17 @@ function velvetLine(s: BJState): string {
   return 'House wins. It usually does.';
 }
 
-function Blackjack() {
+function Blackjack({ stakes = 'floor' }: { stakes?: Stakes }) {
   const { state, services, run } = useGame();
+  const high = stakes === 'high';
+  const L = bjLimits(stakes);
+  /** Test ids stay unique when both tables are on the page. */
+  const tid = (s: string) => (high ? `hr-${s}` : s);
   const [table, setTable] = useState<BJState>(() => newTable());
-  const [bet, setBet] = useState(25);
+  const [bet, setBet] = useState(high ? 1_000 : 25);
   const [round, setRound] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<DealerLine | null>('Velvet Vega. I deal, you decide. Place a bet.');
+  const [line, setLine] = useState<DealerLine | null>(high ? 'High limit. Same rules, heavier chips. I still deal, you still decide.' : 'Velvet Vega. I deal, you decide. Place a bet.');
   const settled = useRef<string | null>(null);
   const felt = casinoArt('blackjack_table');
   const velvet = useDealerAnim();
@@ -148,10 +154,10 @@ function Blackjack() {
   };
 
   const onDeal = async () => {
-    if (bet < BJ_LIMITS.min || bet > BJ_LIMITS.max) return;
+    if (bet < L.min || bet > L.max) return;
     setBusy(true);
     const id = services.casino.newRoundId('blackjack');
-    const ok = await run(() => services.casino.wager('blackjack', id, 'main', bet));
+    const ok = await run(() => services.casino.wager('blackjack', id, 'main', bet, stakes));
     if (ok !== undefined) {
       setRound(id);
       setLine('Cards are live.');
@@ -166,7 +172,7 @@ function Blackjack() {
     if (!round) return;
     setBusy(true);
     if (extraStake) {
-      const ok = await run(() => services.casino.wager('blackjack', round, extraStake.part, extraStake.amount));
+      const ok = await run(() => services.casino.wager('blackjack', round, extraStake.part, extraStake.amount, stakes));
       if (ok === undefined) return setBusy(false);
     }
     sound.play('ui_click');
@@ -195,7 +201,7 @@ function Blackjack() {
               {table.hands.length > 1 ? `Hand ${idx + 1}` : 'Ryan'} {handValue(hand.cards).total}
             </span>
             <BetChip amount={hand.bet} />
-            {hand.result && <span className={`bj-result ${hand.result}`} data-testid="bj-result">{RESULT_TEXT[hand.result]}{hand.payout ? ` +${formatMoney(hand.payout - hand.bet)}` : ''}</span>}
+            {hand.result && <span className={`bj-result ${hand.result}`} data-testid={tid('bj-result')}>{RESULT_TEXT[hand.result]}{hand.payout ? ` +${formatMoney(hand.payout - hand.bet)}` : ''}</span>}
           </div>
         </div>
       ))}
@@ -205,17 +211,17 @@ function Blackjack() {
 
   return (
     <section className="hub-card casino-game bj-game">
-      <h2 className="hub-title">Blackjack <span className="muted">Pays 3:2 · dealer stands on 17 · ${BJ_LIMITS.min}–${BJ_LIMITS.max}</span></h2>
+      <h2 className="hub-title">{high ? 'High Limit Blackjack' : 'Blackjack'} <span className="muted">Pays 3:2 · dealer stands on 17 · {formatMoney(L.min)}–{formatMoney(L.max)}</span></h2>
       <div className="table-layout side">
       {scene ? (
-        <CardTableScene scene={scene} game="blackjack" testId="bj-felt">
+        <CardTableScene scene={scene} game="blackjack" testId={tid('bj-felt')}>
           <div className="cs-block cs-row" style={feltAt(scene.layout.dealer)}>
             {dealerTotal}
             {dealerCards}
           </div>
           {scene.ruleCover ? (
             // The felt prints "Dealer hits soft 17"; this game's dealer stands on all 17s, so that line is covered with the real rule.
-            <p className="cs-rules cs-rule-cover" style={{ ...feltAt(scene.ruleCover.box, true), '--felt': scene.ruleCover.felt } as CSSProperties} data-testid="bj-rule">Dealer stands on all 17s</p>
+            <p className="cs-rules cs-rule-cover" style={{ ...feltAt(scene.ruleCover.box, true), '--felt': scene.ruleCover.felt } as CSSProperties} data-testid={tid('bj-rule')}>Dealer stands on all 17s</p>
           ) : (
             <p className="cs-rules" style={feltAt(scene.layout.rules)}>Blackjack pays 3 to 2 · Dealer stands on all 17s</p>
           )}
@@ -224,7 +230,7 @@ function Blackjack() {
       ) : (
         <div className={`table-stage ${SHOW_TABLE_DEALER_SPRITES ? '' : 'no-dealer'}`}>
           {SHOW_TABLE_DEALER_SPRITES && <Dealer who="velvet" anim={velvet.anim} />}
-          <div className="felt" style={{ backgroundImage: `url(${felt.url})`, aspectRatio: `${felt.w} / ${felt.h}` }} data-testid="bj-felt">
+          <div className="felt" style={{ backgroundImage: `url(${felt.url})`, aspectRatio: `${felt.w} / ${felt.h}` }} data-testid={tid('bj-felt')}>
             <div className="felt-dealer">
               {dealerTotal}
               {dealerCards}
@@ -249,16 +255,16 @@ function Blackjack() {
 
       {playing ? (
         <div className="btn-row casino-actions">
-          <button className="btn primary" onClick={() => act((s) => hit(s))} disabled={busy} data-testid="bj-hit">Hit</button>
-          <button className="btn" onClick={() => act((s) => stand(s))} disabled={busy} data-testid="bj-stand">Stand</button>
+          <button className="btn primary" onClick={() => act((s) => hit(s))} disabled={busy} data-testid={tid('bj-hit')}>Hit</button>
+          <button className="btn" onClick={() => act((s) => stand(s))} disabled={busy} data-testid={tid('bj-stand')}>Stand</button>
           <button className="btn" onClick={() => act((s) => double(s), { part: `double${table.active}`, amount: h.bet })} disabled={busy || !canDouble(table) || state.balance < h.bet}>Double</button>
           <button className="btn" onClick={() => act((s) => split(s), { part: 'split', amount: h.bet })} disabled={busy || !canSplit(table) || state.balance < h.bet}>Split</button>
         </div>
       ) : (
         <>
-          <ChipRack value={bet} min={BJ_LIMITS.min} onAdd={(n) => setBet((b) => Math.min(BJ_LIMITS.max, b + n))} onClear={() => setBet(0)} disabled={busy} />
+          <ChipRack value={bet} min={L.min} chips={chipsFor(stakes)} onAdd={(n) => setBet((b) => Math.min(L.max, b + n))} onClear={() => setBet(0)} disabled={busy} />
           <div className="btn-row casino-actions">
-            <button className="btn primary" onClick={onDeal} disabled={busy || bet < BJ_LIMITS.min || bet > state.balance} data-testid="bj-deal">
+            <button className="btn primary" onClick={onDeal} disabled={busy || bet < L.min || bet > state.balance} data-testid={tid('bj-deal')}>
               {table.phase === 'done' ? 'Deal again' : 'Deal'} · {formatMoney(bet)}
             </button>
           </div>
@@ -1162,6 +1168,7 @@ export function CasinoPanel() {
               <button key={g.id} className={game === g.id ? 'on' : ''} onClick={() => setGame(g.id)} data-testid={`casino-${g.id}`}>{g.label}</button>
             ))}
             <PrivateTab at={at} on={game === 'private'} onClick={() => setGame('private')} refresh={game} />
+            <HighRollerTab on={game === 'high'} onClick={() => setGame('high')} />
           </nav>
           <VipInvite at={at} onOpen={() => setGame('private')} refresh={game} />
           {/* Games stay mounted so a hand in progress survives switching. */}
@@ -1176,6 +1183,7 @@ export function CasinoPanel() {
           {game === 'machines' && <VideoMachine />}
           {game === 'wheel' && <SpinWheel />}
           {game === 'private' && <PrivateRooms at={at} />}
+          <HighRollerRoom active={game === 'high'} blackjack={<Blackjack stakes="high" />} />
         </>
       )}
     </main>

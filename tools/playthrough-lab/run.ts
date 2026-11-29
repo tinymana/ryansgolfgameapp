@@ -166,8 +166,8 @@ async function playCareer(seed: number, policy: Policy, maxSeasons: number): Pro
       c = await s.career.getCareer();
     }
 
-    // Turn pro once good enough for the mini tour, before Q-School.
-    if (c.status === 'amateur' && (playerRating(c) >= 44 || c.season >= 2)) {
+    // Turn pro as soon as the amateur résumé allows (1.2.0 gate).
+    if (c.status === 'amateur' && engine.turnProNeeds(c).length === 0) {
       try { await s.career.turnPro(); run.events.push({ season: c.season, week: c.week, what: `Turned pro (rating ${Math.round(playerRating(c))})` }); } catch { /* */ }
       c = await s.career.getCareer();
     }

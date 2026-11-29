@@ -12,6 +12,12 @@ import { newCareer, RYAN, START } from './helpers';
 import { playTournament, setCareer, topUp } from './careerHelpers';
 
 const fresh = () => E.newCareerState(7);
+/** A fresh amateur with the résumé turning pro needs (six starts, two wins). */
+const proReady = () => {
+  const c = fresh();
+  c.totals = { ...c.totals, events: 6, wins: 2 };
+  return c;
+};
 const simAll = (c: ReturnType<typeof fresh>, id: string) => {
   const def = findTournament(id)!;
   let a = startTournament(def, c, 'sim');
@@ -110,7 +116,9 @@ describe('road to the LPGA (engine)', () => {
     const q1 = s.find((d) => d.qStage === 1)!;
     expect(eligibility(amEvent, am).ok).toBe(true);
     expect(eligibility(mini, am).ok).toBe(false);
-    const pro = E.turnPro(am).career;
+    expect(() => E.turnPro(am)).toThrow(/Not ready to turn pro/);
+    expect(E.turnProNeeds(am)).toHaveLength(2);
+    const pro = E.turnPro({ ...am, totals: { ...am.totals, events: 6, wins: 2 } }).career;
     expect(pro.status).toBe('pro');
     expect(pro.qschool.nextStage).toBe(1);
     expect(pro.achievements.turned_pro).toBeDefined();
@@ -123,7 +131,7 @@ describe('road to the LPGA (engine)', () => {
   });
 
   it('Q-Series top 20 earns an LPGA card that takes effect next season', () => {
-    let c = E.turnPro(fresh()).career;
+    let c = E.turnPro(proReady()).career;
     c.qschool = { season: 1, nextStage: 3, result: null };
     const def = findTournament('qschool-1-s3')!;
     let a = startTournament(def, c, 'full');
@@ -207,7 +215,11 @@ describe('stroke-play tournaments', () => {
 
   it('pays out at most the purse, best finishers most, with ties sharing equally', () => {
     const shares = payoutShares(36);
-    expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+    expect(shares[0]).toBeCloseTo(0.15, 10); // LPGA formula: winner 15%, 2nd 9.3%, 3rd 6.75%
+    expect(shares[1]).toBeCloseTo(0.093, 10);
+    expect(shares[2]).toBeCloseTo(0.0675, 10);
+    expect(shares.reduce((a, b) => a + b, 0)).toBeLessThan(1);
+    expect(payoutShares(12).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
     for (let i = 1; i < shares.length; i++) expect(shares[i]).toBeLessThan(shares[i - 1]);
     const def = findTournament('epson-1-w2')!;
     const paid = payoutShares(def.paidPlaces);

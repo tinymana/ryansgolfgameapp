@@ -69,11 +69,11 @@ export const TOURS: Record<TourId, TourConfig> = {
   },
   epson: {
     id: 'epson', name: 'Korn Ferry Tour', short: 'KFT', rounds: 3, fieldSize: 60, ratingMin: 50, ratingMax: 74,
-    purse: 200000, entryFee: 0, travelCost: 600, cut: { afterRound: 2, top: 30 }, paidPlaces: 30, prizeMoney: true, fameBase: 3, skillPointsBase: 2,
+    purse: 250000, entryFee: 0, travelCost: 600, cut: { afterRound: 2, top: 30 }, paidPlaces: 30, prizeMoney: true, fameBase: 3, skillPointsBase: 2,
   },
   lpga: {
     id: 'lpga', name: 'PGA Tour', short: 'PGA', rounds: 4, fieldSize: 72, ratingMin: 62, ratingMax: 90,
-    purse: 2000000, entryFee: 0, travelCost: 1500, cut: { afterRound: 2, top: 36 }, paidPlaces: 36, prizeMoney: true, fameBase: 6, skillPointsBase: 3,
+    purse: 3000000, entryFee: 0, travelCost: 1500, cut: { afterRound: 2, top: 36 }, paidPlaces: 36, prizeMoney: true, fameBase: 6, skillPointsBase: 3,
   },
 };
 

@@ -3,6 +3,7 @@
  * any first two cards, one split (split aces get one card each), dealer peeks
  * for blackjack. Pure state machine; money is handled by CasinoService.
  */
+import type { Stakes } from './stakes';
 import { cryptoInt, type RandomInt } from './random';
 
 export interface Card {
@@ -35,6 +36,9 @@ export interface BJState {
 
 export const DECKS = 6;
 export const BJ_LIMITS = { min: 10, max: 1000 };
+/** High Roller room. Same rules and payouts. */
+export const BJ_HIGH_LIMITS = { min: 500, max: 25_000 };
+export const bjLimits = (stakes: Stakes = 'floor') => (stakes === 'high' ? BJ_HIGH_LIMITS : BJ_LIMITS);
 
 export function newShoe(rand: RandomInt = cryptoInt): Card[] {
   const cards: Card[] = [];

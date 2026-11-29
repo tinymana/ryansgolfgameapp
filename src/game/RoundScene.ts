@@ -13,7 +13,7 @@
  */
 import * as Phaser from 'phaser';
 import { planShot, MAX_OVER_PAR, allowedClubs, shouldPutt } from '../golf/ai';
-import { CLUB_BY_ID, CLUBS, puttScaleFor, type ClubId } from '../golf/clubs';
+import { CHIP_METER, CLUB_BY_ID, CLUBS, isChipShot, puttScaleFor, type ClubId } from '../golf/clubs';
 import { corridorLine, FRINGE_WIDTH, holeYardage, shapePolygon, surfaceAt, type CourseTheme, type HoleDef, type Surface } from '../golf/course';
 import {
   add,
@@ -170,6 +170,8 @@ export class RoundScene extends Phaser.Scene {
   private club: ClubId = 'DR';
   private curve = 0;
   private power = 0;
+  /** What the full meter means for this swing: 1, or CHIP_METER for a chip (set when the meter starts). */
+  private meterScale = 1;
   private powerDir = 1;
   private height = 0.5;
   private heightT = 0;
@@ -263,6 +265,7 @@ export class RoundScene extends Phaser.Scene {
     this.club = plan.club;
     this.aim = plan.heading;
     this.power = plan.power;
+    this.meterScale = 1;
     this.height = plan.height;
     this.spin = plan.spin;
     this.curve = 0;
@@ -332,6 +335,7 @@ export class RoundScene extends Phaser.Scene {
     this.club = plan.club;
     this.aim = plan.heading;
     this.power = plan.power;
+    this.meterScale = 1;
     this.height = plan.height;
     this.spin = plan.spin;
     this.curve = 0;
@@ -427,7 +431,7 @@ export class RoundScene extends Phaser.Scene {
     this.bustImg = this.add.image(0, 0, `cutin_${DEFAULT_LOOK}`, 'pose_0').setOrigin(0, 0).setDepth(2005).setVisible(false);
     this.cutinImg = this.add.image(0, 0, `golfer_${DEFAULT_LOOK}`, frameKey('win', 2)).setDepth(2003).setVisible(false);
     const HEAD = '"Jersey 15", "Arial Black", sans-serif';
-    const BODY = 'Tiny5, Arial, sans-serif';
+    const BODY = '"Atkinson Hyperlegible", Arial, sans-serif';
     const t = (key: string, x: number, y: number, size: number, color = '#ffffff', origin: [number, number] = [0, 0], font = BODY) => {
       this.texts[key] = this.add
         .text(x, y, '', { fontFamily: font, fontSize: `${size}px`, color })
@@ -544,6 +548,16 @@ export class RoundScene extends Phaser.Scene {
     return puttScaleFor(dist(this.ball, this.hole.pin));
   }
 
+  /** A chip: the meter covers half the club's carry, for twice the precision. */
+  private isChip() {
+    return isChipShot(this.club, dist(this.ball, this.hole.pin), this.carryNow());
+  }
+
+  /** Meter scale for the swing about to happen (the chip meter only while the player is swinging). */
+  private liveMeterScale() {
+    return this.phase === 'aim' ? (this.isChip() ? CHIP_METER : 1) : this.meterScale;
+  }
+
   private setPhase(p: Phase) {
     this.phase = p;
     this.phaseT = 0;
@@ -567,6 +581,7 @@ export class RoundScene extends Phaser.Scene {
     if (p === 'power') {
       this.power = 0;
       this.powerDir = 1;
+      this.meterScale = this.isChip() ? CHIP_METER : 1;
     }
     if (p === 'height') this.heightT = 0;
   }
@@ -740,7 +755,8 @@ export class RoundScene extends Phaser.Scene {
       }
       case 'power': {
         // Meter units per second; pressure (low Nerve) speeds it up.
-        const speed = (this.isPutt() ? 0.75 : 1.05) * (this.setup.mods?.meterSpeed ?? 1);
+        // Putts and chips run slower than full swings, for finer timing (1.1.1).
+        const speed = (this.isPutt() ? 0.5 : this.meterScale < 1 ? 0.7 : 1.05) * (this.setup.mods?.meterSpeed ?? 1);
         this.power += this.powerDir * speed * dt;
         if (this.power >= 1) {
           this.power = 1;
@@ -920,7 +936,7 @@ export class RoundScene extends Phaser.Scene {
     // aim and power you chose.
     const m = this.setup.mods;
     let heading = this.aim;
-    let power = this.power;
+    let power = this.power * this.meterScale;
     if (m) {
       const w = rng(seed ^ 0x9e3779b9);
       const deg = Math.PI / 180;
@@ -928,7 +944,7 @@ export class RoundScene extends Phaser.Scene {
         heading += w.gauss() * m.puttAimWobbleDeg * 0.25 * deg;
         power *= 1 + w.gauss() * m.puttPowerWobble;
       } else {
-        const short = nominalCarry(this.club, this.power, this.lie, this.setup.strength) < 100;
+        const short = nominalCarry(this.club, this.power * this.meterScale, this.lie, this.setup.strength) < 100;
         heading += w.gauss() * (short ? m.shortWobble * 40 : m.aimWobbleDeg) * deg;
         power *= 1 + w.gauss() * (short ? m.shortWobble : m.powerWobble);
       }
@@ -1365,7 +1381,7 @@ export class RoundScene extends Phaser.Scene {
     }
     if (!this.preview) return;
     // Target cursor at full-power landing (no wind), scaled by current power.
-    const t = this.phase === 'power' || this.phase === 'height' || this.phase === 'swing' ? Math.max(0.05, this.power) : 1;
+    const t = (this.phase === 'power' || this.phase === 'height' || this.phase === 'swing' ? Math.max(0.05, this.power) : 1) * this.liveMeterScale();
     const tgt = add(this.ball, scale(sub(this.preview, this.ball), t));
     const ring = (radius: number, color: number, alpha: number) => {
       const pts = Array.from({ length: 20 }, (_, i) => {
@@ -1598,7 +1614,7 @@ export class RoundScene extends Phaser.Scene {
     const club = CLUB_BY_ID[this.club];
     T.club.setText(this.club);
     T.clubName.setText(club.name.toUpperCase());
-    T.carry.setText(this.isPutt() ? `${this.puttScale()}Y SCALE` : `${Math.round(this.carryNow())}Y CARRY`);
+    T.carry.setText(this.isPutt() ? `${this.puttScale()}Y SCALE` : this.liveMeterScale() < 1 ? `${Math.round(this.carryNow() * this.liveMeterScale())}Y CHIP` : `${Math.round(this.carryNow())}Y CARRY`);
     this.drawClubIcon(top, 126, 448, this.club);
 
     // Curve: crosshair over a ball.
@@ -1642,7 +1658,8 @@ export class RoundScene extends Phaser.Scene {
     top.fillStyle(0x04100a, 1);
     top.fillRect(mx, my, mw, mh);
     const p = this.phase === 'aim' ? 0 : this.power;
-    const SEG = 20;
+    // Twice the segments for putts and chips, to match their finer meter.
+    const SEG = this.isPutt() || this.liveMeterScale() < 1 ? 40 : 20;
     const sw = mw / SEG;
     for (let i = 0; i < SEG; i++) {
       const filled = (i + 1) / SEG <= p + 0.0001;
@@ -1654,7 +1671,7 @@ export class RoundScene extends Phaser.Scene {
         top.fillRect(mx + 2 + i * sw, my + 3, sw - 3, 4);
       }
     }
-    const full = this.isPutt() ? this.puttScale() : this.carryNow();
+    const full = this.isPutt() ? this.puttScale() : this.carryNow() * this.liveMeterScale();
     const pinFrac = clamp((this.isPutt() ? toPin : toPin * (1 - CLUB_BY_ID[this.club].rollFactor)) / full, 0, 1.2);
     if (pinFrac <= 1) {
       const px2 = mx + pinFrac * mw;
@@ -1663,7 +1680,7 @@ export class RoundScene extends Phaser.Scene {
       top.fillStyle(0xe5342b, 1);
       top.fillTriangle(px2, my - 2, px2 - 7, my - 13, px2 + 7, my - 13);
     }
-    T.meterLabel.setText(this.isPutt() ? 'PUTT POWER' : `POWER ${Math.round(p * 100)}%`);
+    T.meterLabel.setText(this.isPutt() ? 'PUTT POWER' : this.liveMeterScale() < 1 ? `CHIP ${Math.round(p * 100)}%` : `POWER ${Math.round(p * 100)}%`);
 
     // Height meter.
     if (!this.isPutt()) {

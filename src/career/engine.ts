@@ -15,7 +15,7 @@ import {
 } from './config';
 import { buildPools, evolvePools, lpgaLadderPools, RIVAL, rivalTourFor } from './field';
 import { gearById, lifestyleById, snackById, snackWeekKey, SNACKS_PER_WEEK, STARTING_EQUIPMENT } from './shop';
-import { clampStat, skillPointCost, trainingGain, travelDiscount, energyRegen } from './stats';
+import { clampStat, playerRating, skillPointCost, trainingGain, travelDiscount, energyRegen } from './stats';
 import { storyById, STORIES, type Effects } from './stories';
 import { careerMoneyOf, ryanRank, seedCareerMoney } from './moneyList';
 import { eligibility, playerStanding, resultCourse, startTournament, type TournamentDef, type TournamentResult } from './tournament';
@@ -362,8 +362,28 @@ export function spendSkillPoint(prev: CareerState, stat: StatKey): Outcome {
   return withAchievements({ career: c, money: [], message: `+1 ${STAT_LABELS[stat]}` });
 }
 
+/**
+ * The amateur résumé Ryan needs before turning pro (1.2.0: testers felt the jump to pro came
+ * too fast, since the button used to work from week 1). Enough amateur starts, plus either the
+ * skills ("high 40s") or a couple of amateur wins.
+ */
+export const TURN_PRO = { events: 6, rating: 46, wins: 2 } as const;
+
+/** What's still missing before Ryan can turn pro (one line each), or an empty list. */
+export function turnProNeeds(c: CareerState): string[] {
+  if (c.status === 'pro') return [];
+  const out: string[] = [];
+  const left = TURN_PRO.events - c.totals.events;
+  if (left > 0) out.push(`Play ${left} more amateur event${left === 1 ? '' : 's'} (${c.totals.events}/${TURN_PRO.events})`);
+  const rating = Math.floor(playerRating(c));
+  if (rating < TURN_PRO.rating && c.totals.wins < TURN_PRO.wins) out.push(`Reach a ${TURN_PRO.rating} skill rating (now ${rating}) or win ${TURN_PRO.wins} amateur events (${c.totals.wins}/${TURN_PRO.wins})`);
+  return out;
+}
+
 export function turnPro(prev: CareerState): Outcome {
   if (prev.status === 'pro') fail('Already a professional');
+  const needs = turnProNeeds(prev);
+  if (needs.length) fail(`Not ready to turn pro: ${needs.join('; ')}`);
   if (prev.active) fail('Finish your tournament first');
   const c = clone(prev);
   c.status = 'pro';

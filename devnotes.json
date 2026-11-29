@@ -2,6 +2,33 @@
  "_howto": "Newest first. Add an entry at the top each time you push an update; the website and the in-game 'What's new' both read this file. tag: new | improved | fixed.",
  "notes": [
   {
+   "version": "1.2.0",
+   "date": "2026-11-28",
+   "title": "Feel, fairness and the High Roller room",
+   "items": [
+    {
+     "tag": "improved",
+     "text": "Turning pro takes a résumé now. The Turn Pro button used to work from week 1; now Ryan needs 6 amateur starts plus a 46 skill rating (or 2 amateur wins). The Career screen shows what's left."
+    },
+    {
+     "tag": "improved",
+     "text": "Chipping and putting are twice as precise. Short shots around the green use a CHIP meter: half the length of the full swing, so every bar covers half the distance. Putts get finer scales (4, 6, 8, 11 yards and up). Both meters move slower and have 40 segments instead of 20."
+    },
+    {
+     "tag": "improved",
+     "text": "Prize money is close to the real tours now. Winners take 15% of the purse (2nd 9.3%, 3rd 6.75%), like the LPGA's standard payout. Regular top-tour events are $3M, majors $10.5M and the Tour Championship $11M. Feeder-tour events are $250k, with a $300k finale."
+    },
+    {
+     "tag": "improved",
+     "text": "New body font: Atkinson Hyperlegible, made for readability. The retro Jersey 15 stays for titles, scores and big numbers, and small labels that used it now use the readable font too."
+    },
+    {
+     "tag": "new",
+     "text": "High Roller room in every casino: high-limit Blackjack ($500 to $25K), Baccarat ($1K to $50K a spot) and Three Card Poker (Ante $500 to $10K), with $500, $1K, $5K and $25K chips. It opens while your bank holds $100,000. Same rules, odds and payouts as the main floor. In-game money only."
+    }
+   ]
+  },
+  {
    "version": "1.1.0",
    "date": "2026-11-27",
    "title": "Desktop app",

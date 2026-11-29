@@ -1,6 +1,6 @@
 import { ladderOf, ladderSay, tourName } from '../../career/ladder';
 import { useState } from 'react';
-import { ACTIONS, actionBlocker, babaLoanStatus, advanceBlocker, entryBlocker, tournamentCosts, type ActionId } from '../../career/engine';
+import { ACTIONS, actionBlocker, babaLoanStatus, advanceBlocker, entryBlocker, tournamentCosts, turnProNeeds, type ActionId } from '../../career/engine';
 import { ACTIONS_PER_WEEK, fameLevel, FAME_LEVELS, gameDate, SEASON_WEEKS, TOURS } from '../../career/config';
 import { effectiveStats, energyRegen, skillPointCost } from '../../career/stats';
 import { courseOf, eligibility, seasonSchedule, type TournamentDef } from '../../career/tournament';
@@ -288,7 +288,15 @@ function WeekCard({ onEnter }: { onEnter: (def: TournamentDef) => void }) {
 
       <div className="btn-row week-actions">
         {c.status === 'amateur' && (
-          <button className="btn" onClick={() => setConfirmPro(true)} data-testid="turn-pro">Turn Pro</button>
+          <button
+            className="btn"
+            disabled={turnProNeeds(c).length > 0}
+            title={turnProNeeds(c).length ? `Before you turn pro: ${turnProNeeds(c).join('; ')}` : undefined}
+            onClick={() => setConfirmPro(true)}
+            data-testid="turn-pro"
+          >
+            {turnProNeeds(c).length ? '🔒 Turn Pro' : 'Turn Pro'}
+          </button>
         )}
         <button
           className="btn primary"
@@ -300,6 +308,9 @@ function WeekCard({ onEnter }: { onEnter: (def: TournamentDef) => void }) {
           {c.week === SEASON_WEEKS ? 'End season ▶' : 'Next week ▶'}
         </button>
       </div>
+      {c.status === 'amateur' && turnProNeeds(c).length > 0 && (
+        <p className="fineprint" data-testid="turn-pro-needs">Before you can turn pro: {turnProNeeds(c).join(' · ')}.</p>
+      )}
       <p className="fineprint">
         Next week: −{formatMoney(state.propertyDef.livingCost)} rent{c.sponsor ? `, +${formatMoney(c.sponsor.weekly)} sponsor` : ''}, +{energyRegen(c, state.propertyDef.energyBonus)} energy.
       </p>

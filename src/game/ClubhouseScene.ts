@@ -282,7 +282,7 @@ export class ClubhouseScene extends Phaser.Scene {
     );
     room.add(
       this.add
-        .text(104, 60, `CLUBHOUSE LV ${this.vm.home.tier}`, { fontFamily: '"Tiny5", Arial, sans-serif', fontSize: '12px', color: '#fff1d0' })
+        .text(104, 60, `CLUBHOUSE LV ${this.vm.home.tier}`, { fontFamily: '"Atkinson Hyperlegible", Arial, sans-serif', fontSize: '12px', color: '#fff1d0' })
         .setOrigin(0.5)
         .setShadow(1, 1, '#2a160a', 0, false, true),
     );

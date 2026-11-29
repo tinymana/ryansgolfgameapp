@@ -106,7 +106,6 @@ export function seasonSchedule(season: number): TournamentDef[] {
   for (const tour of ['amateur', 'mini', 'epson', 'lpga'] as const) {
     const cfg = TOURS[tour];
     for (const e of SCHEDULES[tour]) {
-      const major = tour === 'lpga' && !!e.special;
       out.push({
         id: `${tour}-${season}-w${e.week}`,
         tour,
@@ -116,7 +115,7 @@ export function seasonSchedule(season: number): TournamentDef[] {
         rounds: cfg.rounds,
         fieldSize: cfg.fieldSize,
         ratingShift: e.special ? 4 : 0,
-        purse: major ? cfg.purse * 2.5 : e.special ? Math.round(cfg.purse * 1.5) : cfg.purse,
+        purse: eventPurse(tour, cfg.purse, e),
         entryFee: cfg.entryFee,
         travelCost: cfg.travelCost,
         cut: cfg.cut ?? null,
@@ -316,11 +315,39 @@ export function cutLine(active: ActiveTournament, def: TournamentDef): number | 
 
 // ───────────────────────── Standings & payouts ─────────────────────────
 
-/** Share of the purse for each paid place (1-based), summing to 1. */
+/**
+ * Share of the purse for each paid place (1-based), shaped on the LPGA's
+ * standard payout formula: the winner takes 15%, second 9.3%, third 6.75%,
+ * then a smooth tail. Real tours pay about half the field; our fields are
+ * smaller, so on the big tours (30+ paid) the shares are used as they are and
+ * the remainder stands for the places our field doesn't have. Small local
+ * events (fewer paid places) split the whole purse in the same proportions.
+ */
+export const REAL_PAYOUT_MIN_PAID = 30;
 export function payoutShares(paidPlaces: number): number[] {
-  const w = Array.from({ length: paidPlaces }, (_, i) => 1 / Math.pow(i + 1.35, 1.25));
+  const w = Array.from({ length: paidPlaces }, (_, i) => {
+    const p = i + 1;
+    return (p === 1 ? 15 : p === 2 ? 9.3 : p === 3 ? 6.75 : 6.75 * Math.pow(p / 3, -0.95)) / 100;
+  });
+  if (paidPlaces >= REAL_PAYOUT_MIN_PAID) return w;
   const sum = w.reduce((a, b) => a + b, 0);
   return w.map((x) => x / sum);
+}
+
+/**
+ * An event's purse, kept near the 2026 LPGA / Epson figures: regular top-tour
+ * events $3M (real range $1.8M-$4M), majors $10.5M (real $8M-$12M), the Tour
+ * Championship $11M (as the CME), and the feeder tour's finale $300k.
+ */
+export const MAJOR_PURSE_MULT = 3.5;
+export const TOUR_CHAMPIONSHIP_PURSE = 11_000_000;
+export function eventPurse(tour: TourId, base: number, e: { name: string; special?: boolean }): number {
+  if (tour === 'lpga') {
+    if (e.special) return Math.round(base * MAJOR_PURSE_MULT);
+    if (e.name === 'Tour Championship') return TOUR_CHAMPIONSHIP_PURSE;
+    return base;
+  }
+  return e.special ? Math.round(base * 1.2) : base;
 }
 
 export function computeStandings(def: TournamentDef, entrants: { id: string; name: string }[], scores: Record<string, number[][]>, pars: number[]): Standing[] {

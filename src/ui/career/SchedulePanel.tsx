@@ -11,7 +11,7 @@ import { TourPill } from './bits';
 function roadSteps(c: CareerState) {
   const q = c.qschool;
   return [
-    { label: 'Amateur Circuit', done: c.status === 'pro', now: c.status === 'amateur', note: 'Build skills and fame. Turn pro when ready.' },
+    { label: 'Amateur Circuit', done: c.status === 'pro', now: c.status === 'amateur', note: 'Build skills and fame. Turn pro after 6 starts and a 46 rating (or 2 wins).' },
     { label: 'Turn Pro', done: c.status === 'pro', now: false, note: 'Play the SoCal Pro Series for prize money.' },
     {
       label: 'Q-School',

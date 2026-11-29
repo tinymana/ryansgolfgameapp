@@ -15,6 +15,7 @@
  *  - Pair Plus settles on the player's hand alone, folded or not:
  *    straight flush 40:1, trips 30:1, straight 6:1, flush 4:1, pair 1:1.
  */
+import type { Stakes } from './stakes';
 import type { Card } from './blackjack';
 import { cryptoInt, type RandomInt } from './random';
 
@@ -38,6 +39,9 @@ export const RANK3_NAMES: Record<Rank3, string> = {
 
 /** Proposed limits, pending approval. */
 export const THREE_CARD_LIMITS = { anteMin: 10, anteMax: 500, pairPlusMin: 5, pairPlusMax: 250 };
+/** High Roller room. Same rules and payouts. */
+export const THREE_CARD_HIGH_LIMITS = { anteMin: 500, anteMax: 10_000, pairPlusMin: 500, pairPlusMax: 5_000 };
+export const threeCardLimits = (stakes: Stakes = 'floor') => (stakes === 'high' ? THREE_CARD_HIGH_LIMITS : THREE_CARD_LIMITS);
 
 export const PAIR_PLUS: Partial<Record<Rank3, number>> = {
   [Rank3.StraightFlush]: 40,
@@ -148,13 +152,14 @@ export function settle3(player: Card[], dealer: Card[], ante: number, pairPlus: 
   };
 }
 
-export function betBlocker(ante: number, pairPlus: number, balance: number): string | null {
-  const L = THREE_CARD_LIMITS;
+export function betBlocker(ante: number, pairPlus: number, balance: number, stakes: Stakes = 'floor'): string | null {
+  const L = threeCardLimits(stakes);
   if (!Number.isInteger(ante) || !Number.isInteger(pairPlus) || pairPlus < 0) return 'Invalid bet';
-  if (ante < L.anteMin) return `Minimum Ante is $${L.anteMin}`;
-  if (ante > L.anteMax) return `Ante limit is $${L.anteMax}`;
-  if (pairPlus > 0 && pairPlus < L.pairPlusMin) return `Minimum Pair Plus is $${L.pairPlusMin}`;
-  if (pairPlus > L.pairPlusMax) return `Pair Plus limit is $${L.pairPlusMax}`;
+  const $ = (n: number) => `$${n.toLocaleString('en-US')}`;
+  if (ante < L.anteMin) return `Minimum Ante is ${$(L.anteMin)}`;
+  if (ante > L.anteMax) return `Ante limit is ${$(L.anteMax)}`;
+  if (pairPlus > 0 && pairPlus < L.pairPlusMin) return `Minimum Pair Plus is ${$(L.pairPlusMin)}`;
+  if (pairPlus > L.pairPlusMax) return `Pair Plus limit is ${$(L.pairPlusMax)}`;
   // Room for the Play bet too, so a good hand is never stuck unplayable.
   if (ante * 2 + pairPlus > balance) return 'Not enough chips for that wager (keep enough for the Play bet)';
   return null;
@@ -166,5 +171,7 @@ export interface PendingThreeCard {
   pairPlus: number;
   player: Card[];
   dealer: Card[];
+  /** Dealt at the High Roller table (absent on the main floor). */
+  hi?: true;
   v: 1;
 }

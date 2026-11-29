@@ -24,14 +24,15 @@ window.addEventListener('keydown', (e) => {
 });
 import { GameProvider } from './ui/GameContext';
 import { App } from './ui/App';
-import '@fontsource/tiny5/400.css';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
 import '@fontsource/jersey-15/400.css';
 import './ui/styles.css';
 
 async function boot() {
-  // Phaser draws text to canvas, so the pixel font must be ready first.
+  // Phaser draws text to canvas, so the fonts must be ready first.
   try {
-    await Promise.all(['16px Tiny5', '16px "Jersey 15"'].map((f) => document.fonts.load(f)));
+    await Promise.all(['16px "Atkinson Hyperlegible"', 'bold 16px "Atkinson Hyperlegible"', '16px "Jersey 15"'].map((f) => document.fonts.load(f)));
   } catch {
     /* fall back to system fonts */
   }
