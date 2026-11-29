@@ -32,7 +32,10 @@ export function celebrateWin(net: number, staked: number, opts: { jackpot?: bool
   return tier;
 }
 
-export const DURATION_MS: Record<WinTier, number> = { big: 3400, mega: 5200 };
+/** On screen this long (1.4.0: shortened from 3.4s / 5.2s after tester feedback). Any click or key skips it. */
+export const DURATION_MS: Record<WinTier, number> = { big: 2400, mega: 3300 };
+/** Input this soon after the win doesn't skip it (the click that settled the bet). */
+const SKIP_AFTER_MS = 350;
 const CONFETTI = ['#ff3fa4', '#ffd84a', '#3fd0ff', '#7dff6a', '#b56bff', '#ff7a2f'];
 
 interface Particle {
@@ -49,7 +52,7 @@ function spawn(tier: WinTier, w: number, h: number): Particle[] {
   const bits = tier === 'mega' ? 160 : 90;
   const r = Math.random;
   for (let i = 0; i < coins; i++) {
-    out.push({ kind: 'coin', x: r() * w, y: -40 - r() * h * 0.6, vx: (r() - 0.5) * 60, vy: 140 + r() * 220, spin: 4 + r() * 6, phase: r() * 6.28, size: 16 + r() * 14, color: '#ffd84a', delay: r() * (tier === 'mega' ? 2200 : 1200) });
+    out.push({ kind: 'coin', x: r() * w, y: -40 - r() * h * 0.6, vx: (r() - 0.5) * 60, vy: 140 + r() * 220, spin: 4 + r() * 6, phase: r() * 6.28, size: 16 + r() * 14, color: '#ffd84a', delay: r() * (tier === 'mega' ? 1300 : 800) });
   }
   // Confetti bursts up from two cannons at the bottom corners, then flutters down.
   for (let i = 0; i < bits; i++) {
@@ -57,7 +60,7 @@ function spawn(tier: WinTier, w: number, h: number): Particle[] {
     out.push({
       kind: 'confetti', x: left ? 0 : w, y: h,
       vx: (left ? 1 : -1) * (180 + r() * 420), vy: -(520 + r() * 520),
-      spin: (r() - 0.5) * 16, phase: r() * 6.28, size: 6 + r() * 6, color: CONFETTI[i % CONFETTI.length], delay: r() * 350 + (tier === 'mega' && i % 3 === 0 ? 1400 : 0),
+      spin: (r() - 0.5) * 16, phase: r() * 6.28, size: 6 + r() * 6, color: CONFETTI[i % CONFETTI.length], delay: r() * 300 + (tier === 'mega' && i % 3 === 0 ? 900 : 0),
     });
   }
   return out;
@@ -123,11 +126,11 @@ export function BigWinOverlay() {
       setShown(Math.round(win.net * Math.min(1, el / (dur * 0.45))));
       if (cv && g && !still) {
         g.clearRect(0, 0, cv.width, cv.height);
-        const fade = el > dur - 600 ? Math.max(0, (dur - el) / 600) : 1;
+        const fade = el > dur - 450 ? Math.max(0, (dur - el) / 450) : 1;
         g.globalAlpha = fade;
         for (const p of parts) {
           if (el < p.delay) continue;
-          if (p.kind === 'coin') { p.vy += 380 * dt; p.y += p.vy * dt; p.x += p.vx * dt; if (p.y > cv.height + 30 && el < dur - 1600) { p.y = -30; p.vy = 160 + Math.random() * 200; } }
+          if (p.kind === 'coin') { p.vy += 380 * dt; p.y += p.vy * dt; p.x += p.vx * dt; if (p.y > cv.height + 30 && el < dur - 1200) { p.y = -30; p.vy = 160 + Math.random() * 200; } }
           else { p.vy += 900 * dt; p.vx *= 0.985; p.vy = Math.min(p.vy, 140); p.x += p.vx * dt + Math.sin(el / 180 + p.phase) * 0.8; p.y += p.vy * dt; }
           if (p.kind === 'coin') drawCoin(g, p, el / 1000); else drawConfetti(g, p, el / 1000);
         }
@@ -137,7 +140,19 @@ export function BigWinOverlay() {
       else setWin(null);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    // Any click, tap or key skips the rest (it doesn't block the click: the overlay ignores pointers).
+    const skip = () => {
+      if (performance.now() - start < SKIP_AFTER_MS) return;
+      cancelAnimationFrame(raf);
+      setWin(null);
+    };
+    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', skip);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
+    };
   }, [win]);
 
   if (!win) return null;

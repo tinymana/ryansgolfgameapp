@@ -2,6 +2,17 @@
  "_howto": "Newest first. Add an entry at the top each time you push an update; the website and the in-game 'What's new' both read this file. tag: new | improved | fixed.",
  "notes": [
   {
+   "version": "1.3.1",
+   "date": "2026-11-28",
+   "title": "Quicker wins",
+   "items": [
+    {
+     "tag": "improved",
+     "text": "The MEGA WIN and BIG WIN celebrations are shorter: 3.3 seconds instead of 5.2 for a mega win, 2.4 instead of 3.4 for a big win. Click, tap or press any key to skip them."
+    }
+   ]
+  },
+  {
    "version": "1.3.0",
    "date": "2026-11-28",
    "title": "The billion-dollar easter egg",
